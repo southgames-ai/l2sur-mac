@@ -4,11 +4,10 @@ Instala, actualiza y abre el cliente de **L2 Sur** en Mac con un solo archivo. N
 
 ## Instalación
 
-Abre la aplicación **Terminal** y pega estas dos líneas:
+Abre la aplicación **Terminal** y pega esta línea:
 
 ```bash
-curl -fL https://l2sur.cl/mac.sh -o l2sur.sh
-bash l2sur.sh
+curl -fL https://l2sur.cl/mac.sh -o l2sur.sh && bash l2sur.sh
 ```
 
 La primera vez descarga unos 12 GB. Se puede cortar cuando quieras: al volver a ejecutarlo sigue desde donde quedó. Al terminar, el juego se abre solo y queda un acceso directo **L2 Sur** en la carpeta Aplicaciones de tu usuario (`~/Applications`).
