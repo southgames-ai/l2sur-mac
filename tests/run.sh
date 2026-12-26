@@ -24,6 +24,11 @@ fake_mach9() {
   head -c 12544 /dev/zero | tr '\0' '\314' > "$w/lib/wine/i386-windows/msctf.dll"
   { head -c 12256 "$w/lib/wine/i386-windows/msctf.dll"; printf '\xb8\x03\x40\x00\x80\xc2\x0c\x00'; head -c 77 "$w/lib/wine/i386-windows/msctf.dll"
     printf '\x83\x7c\x24\x0c\x00\x75\x06\xeb\xa2\xcc\xcc\xeb\xf3'; head -c 190 "$w/lib/wine/i386-windows/msctf.dll"; } > "$T/fix/msctf.patched"
+  head -c 77824 /dev/zero | tr '\0' '\314' > "$w/lib/wine/i386-windows/ws2_32.dll"
+  { head -c 376 "$w/lib/wine/i386-windows/ws2_32.dll"; printf '\x20\x12\x01\x00'; head -c 57396 "$w/lib/wine/i386-windows/ws2_32.dll"
+    printf '\xe8\x3b\x40\x00\x00'; head -c 16443 "$w/lib/wine/i386-windows/ws2_32.dll"
+    printf '\x51\x52\x83\xc4\x80\x68\x80\x00\x00\x00\x54\x8d\x44\x24\x08\x50\x51\xe8\x1a\x6c\xff\xff\x81\xc4\x84\x00\x00\x00\x5a\x59\x85\xc0\x0f\x84\xfa\x6e\xff\xff\xc3'
+    head -c 3561 "$w/lib/wine/i386-windows/ws2_32.dll"; } > "$T/fix/ws2_32.patched"
   # A real library, so that signing it works as it does with Mach9.
   printf 'const char rcp[] = "x\\000\\016float4(1.0 / (\\300\\004).w)\\000y";\n' | cc -x c -dynamiclib -o "$w/$g/mtld3d.so" - || exit 1
   perl -0777 -pe 's{\x0efloat4\(1\.0 / \(\xc0\x04\)\.w\)\x00}{\x07min(1/(\xc0\x0b),FLT_MAX )\x00}' "$w/$g/mtld3d.so" > "$T/fix/mtld3d.patched"
@@ -92,6 +97,7 @@ game() { # runs l2sur.sh with the fixtures; output in $T/out
     L2SUR_KERNEL32_SHA="${KERNEL32:-$(sha "$w/i386-windows/kernel32.dll")}" L2SUR_KERNEL32_PATCHED_SHA="$(sha "$T/fix/kernel32.patched")" \
     L2SUR_MTLD3D_SHA="${MTLD3D:-$(sha "$w/d3d9/mtld3d/aarch64-unix/mtld3d.so")}" L2SUR_MTLD3D_PATCHED_SHA="$(sha "$T/fix/mtld3d.patched")" \
     FAKE_CALLS="$T/wine.calls" L2SUR_MSCTF_SHA="$(sha "$w/i386-windows/msctf.dll")" L2SUR_MSCTF_PATCHED_SHA="$(sha "$T/fix/msctf.patched")" \
+    L2SUR_WS2_32_SHA="$(sha "$w/i386-windows/ws2_32.dll")" L2SUR_WS2_32_PATCHED_SHA="$(sha "$T/fix/ws2_32.patched")" \
     FAKE_PLAY="${FAKE_PLAY:-}" FAKE_STUCK="${FAKE_STUCK:-}" FAKE_HELPERS="${FAKE_HELPERS:-}" FAKE_EXIT="${FAKE_EXIT:-}" \
     PATH="${EXTRA:+$EXTRA:}/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash "${SCRIPT:-$REPO/l2sur.sh}" "$@" > "$T/out" 2>&1 < "${INPUT:-/dev/null}"
 }
@@ -101,10 +107,11 @@ client_matches() { diff -r -x Option.ini "$T/src" "$G/cliente"; }
 # ---- tests
 
 t_install() {
-  local m=$G/mach9-1-1/lib/wine fonts=$G/prefix/drive_c/windows/Fonts app="$T/home/Applications/L2 Sur.app/Contents"
+  local m=$G/mach9-1-2/lib/wine fonts=$G/prefix/drive_c/windows/Fonts app="$T/home/Applications/L2 Sur.app/Contents"
   ok "exit 0" game; ok "client identical to the server" client_matches; runs_are 1
   ok "kernel32 patched" cmp "$T/fix/kernel32.patched" "$m/i386-windows/kernel32.dll"
   ok "msctf patched" cmp "$T/fix/msctf.patched" "$m/i386-windows/msctf.dll"
+  ok "ws2_32 patched" cmp "$T/fix/ws2_32.patched" "$m/i386-windows/ws2_32.dll"
   ok "mtld3d patched" grep -q 'min(1/(' "$m/d3d9/mtld3d/aarch64-unix/mtld3d.so"; ok "mtld3d signed" codesign --verify "$m/d3d9/mtld3d/aarch64-unix/mtld3d.so"
   ok "real tahoma" grep -qx "mac Tahoma" "$fonts/tahoma.ttf"; ok "real bold times" grep -qx "mac Times New Roman Bold" "$fonts/timesbd.ttf"; ok "other fonts" grep -q wine "$fonts/marlett.ttf"
   no "no link to the home folder" test -L "$G/prefix/drive_c/users/yo/Documents"
@@ -227,16 +234,16 @@ t_self_update_redirect() {
 }
 t_default_update_url() { ok "domain" grep -qx 'SELF_URL=${L2SUR_SELF_URL:-https://l2sur.cl/mac.sh}' "$REPO/l2sur.sh"; }
 t_mach9_upgrade() {
-  game; touch "$G/cliente/system/mtld3d_shaders.bin"; MV=2 game; runs_are 2; ok "new mach9" test -d "$G/mach9-2-1"; no "old mach9 removed" test -d "$G/mach9-1-1"
+  game; touch "$G/cliente/system/mtld3d_shaders.bin"; MV=2 game; runs_are 2; ok "new mach9" test -d "$G/mach9-2-2"; no "old mach9 removed" test -d "$G/mach9-1-2"
   no "old shaders removed" test -e "$G/cliente/system/mtld3d_shaders.bin"; ok "client kept" client_matches
 }
 t_mach9_unavailable() { # a new Mach9 that cannot be downloaded does not stop the game
   game; mv "$T/www/mach9.tar.xz" "$T/kept.xz"; cp "$T/kept.xz" "$T/www/mach9.tar.xz"; echo "mach9 404" > "$T/faults"
   MV=2 ok "exit 0" game; out_has "versión anterior de Mach9"; runs_are 2; MV=2 ok "offline" game --sin-actualizar; runs_are 3
-  rm "$T/faults"; MV=2 game; ok "upgraded later" test -d "$G/mach9-2-1"; no "old one removed" test -d "$G/mach9-1-1"
+  rm "$T/faults"; MV=2 game; ok "upgraded later" test -d "$G/mach9-2-2"; no "old one removed" test -d "$G/mach9-1-2"
 }
-t_wrong_kernel32() { KERNEL32=$(sha "$T/fonts/Arial.ttf"); no "refused" game; runs_are 0; out_has "no es el esperado"; no "not installed" test -e "$G/mach9-1-1"; }
-t_wrong_mtld3d() { MTLD3D=$(sha "$T/fonts/Arial.ttf"); no "refused" game; runs_are 0; out_has "no es el esperado"; no "not installed" test -e "$G/mach9-1-1"; }
+t_wrong_kernel32() { KERNEL32=$(sha "$T/fonts/Arial.ttf"); no "refused" game; runs_are 0; out_has "no es el esperado"; no "not installed" test -e "$G/mach9-1-2"; }
+t_wrong_mtld3d() { MTLD3D=$(sha "$T/fonts/Arial.ttf"); no "refused" game; runs_are 0; out_has "no es el esperado"; no "not installed" test -e "$G/mach9-1-2"; }
 t_renamed_case() { # the same file on a Mac disk: it must not be deleted as an old one
   game; mv "$T/src/Textures/a.utx" "$T/src/Textures/x"; mv "$T/src/Textures/x" "$T/src/Textures/A.UTX"; publish
   ok "exit 0" game; ok "file kept" content Textures/A.UTX same; : > "$T/requests.log"; game; ok "nothing left to do" [ -z "$(requests)" ]

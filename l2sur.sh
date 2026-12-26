@@ -1,7 +1,7 @@
 #!/bin/bash
 # L2 Sur for Mac: installs, updates and starts the game client with its own copy of Mach9 (Wine).
 # https://github.com/southgames-ai/l2sur-mac - MIT License
-VERSION=0.1.0
+VERSION=0.1.1
 
 # Runs on the bash 3.2 of macOS: no associative arrays, no ${x,,}, and only tools every Mac has.
 set -uo pipefail
@@ -30,9 +30,11 @@ KERNEL32_SHA=${L2SUR_KERNEL32_SHA:-ff11a40a3660081af3aed079a119f9d89f39bac1e2631
 KERNEL32_PATCHED_SHA=${L2SUR_KERNEL32_PATCHED_SHA:-7594ee443fe59764332c2ee74894c5923ed715a1e7da5e4d05f829b27078937c}
 MSCTF_SHA=${L2SUR_MSCTF_SHA:-466ce057fd79b67235176f4d6e02aae51912f9437934fd89ddc7e7e18b188ac7}
 MSCTF_PATCHED_SHA=${L2SUR_MSCTF_PATCHED_SHA:-e59b374698f56cb48366beca54bd8f6b84a0eef44a4ea0fb36b4e02a587c6385}
+WS2_32_SHA=${L2SUR_WS2_32_SHA:-def3a0317a211b4bc7047954bcbb895bc513939aad0db9ef5430a3d6baf96aee}
+WS2_32_PATCHED_SHA=${L2SUR_WS2_32_PATCHED_SHA:-e5fcc6843169053a7baa20cfe9e65ba85ccb4e65174795314b1134a879d9465f}
 MTLD3D_SHA=${L2SUR_MTLD3D_SHA:-16b3a3ca032fba593d844e067caeaab62ba089e8a9b5002d05f714a49a0544ed}
 MTLD3D_PATCHED_SHA=${L2SUR_MTLD3D_PATCHED_SHA:-384079e459929ff894fafde1c8266180744e7dae8e508334b0fc3011ae5c359c} # before signing
-PATCH_REVISION=1  # raise it when the patches change: reinstalls Mach9 and drops the translated shaders
+PATCH_REVISION=2  # raise it when the patches change: reinstalls Mach9 and drops the translated shaders
 PREFIX_REVISION=1
 FONTS=${L2SUR_FONTS:-/System/Library/Fonts/Supplemental}
 
@@ -118,6 +120,16 @@ patch_mach9() { # folder
   patch_file "$1/lib/wine/i386-windows/msctf.dll" "$MSCTF_SHA" "$MSCTF_PATCHED_SHA" '
     substr($_, 0x2fe0, 8) = "\xb8\x03\x40\x00\x80\xc2\x0c\x00";                              # mov eax, E_POINTER; ret 12
     substr($_, 0x3035, 13) = "\x83\x7c\x24\x0c\x00\x75\x06\xeb\xa2\xcc\xcc\xeb\xf3"; # cmp [esp+12], 0; jne; jmp 2fe0 | entry: jmp 3035
+  ' || return 1
+  # The client sends "VOLUME 100" on a TCP socket that was never connected. Windows fails at once, but
+  # on macOS Mach9 waits forever and the game freezes (athei/mach9#610). send() now asks getpeername()
+  # first, which fails with the same WSAENOTCONN. Remove this when Mach9 includes athei/wine 93324d2ce5.
+  patch_file "$1/lib/wine/i386-windows/ws2_32.dll" "$WS2_32_SHA" "$WS2_32_PATCHED_SHA" '
+    substr($_, 0x178, 4) = "\x20\x12\x01\x00";      # size of .text, which now includes the added code
+    substr($_, 0xe1b0, 5) = "\xe8\x3b\x40\x00\x00"; # in send(): call the added code, not the internal send
+    # push ecx, edx; getpeername(ecx, 128-byte buffer, &length); pop edx, ecx; on success jump to the internal send; ret
+    substr($_, 0x121f0, 39) = "\x51\x52\x83\xc4\x80\x68\x80\x00\x00\x00\x54\x8d\x44\x24\x08\x50\x51\xe8\x1a\x6c\xff\xff" .
+      "\x81\xc4\x84\x00\x00\x00\x5a\x59\x85\xc0\x0f\x84\xfa\x6e\xff\xff\xc3";
   ' || return 1
   # Direct3D 9 gives a finite 1/0, and the client's character shaders rely on it for the lights
   # they do not use. mtld3d gives infinity, which burns the colours of every character.

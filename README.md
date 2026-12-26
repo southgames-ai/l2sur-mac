@@ -67,15 +67,16 @@ Cada descarga se verifica antes de usarse.
 
 ### Cambios en Mach9
 
-El script hace tres cambios en su propia copia de Mach9. Cada uno se aplica solo si el archivo original es exactamente el esperado.
+El script hace cuatro cambios en su propia copia de Mach9. Cada uno se aplica solo si el archivo original es exactamente el esperado.
 
 | Archivo | Qué pasa sin el cambio |
 |---|---|
 | `kernel32.dll` | El juego se cierra al iniciar sesión |
 | `mtld3d.so` | Los personajes se ven con los colores quemados |
 | `msctf.dll` | El juego falla al cerrarse y no guarda la posición de las ventanas |
+| `ws2_32.dll` | El juego se congela al aceptar una ventana de confirmación, como al crear un personaje o comprar |
 
-Incluso con el último cambio, el cliente no termina solo después de cerrar su ventana. El script lo detecta y lo finaliza a los pocos segundos. Si aparece un informe de error, espera a que lo cierres.
+Incluso con el cambio de `msctf.dll`, el cliente no termina solo después de cerrar su ventana. El script lo detecta y lo finaliza a los pocos segundos. Si aparece un informe de error, espera a que lo cierres.
 
 ## Desarrollo
 
